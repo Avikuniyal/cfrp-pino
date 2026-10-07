@@ -43,11 +43,37 @@ def make_pulse(tau, fs, duration, onset, peak=1.0, noise_db=-60):
     times_masked = t[mask] - onset
     force[mask] = peak * np.sin(np.pi * (times_masked) / tau)
 
-    noise_std = np.abs(peak) * (10**(noise_db/20))
-    noise = np.random.normal(0, noise_std, len(force))
-    force += noise
+    if noise_db is not None:
+        noise_std = np.abs(peak) * (10**(noise_db/20))
+        noise = np.random.normal(0, noise_std, len(force))
+        force += noise
 
     return t, force
+
+def noise_floor(x, fs, quiet_s=1.5):
+    quiet_samples = int(quiet_s*fs)
+    return np.sqrt(np.mean((x[:quiet_samples])**2))
+
+
+def find_taps(ch, fs, quiet_s=1.5, skip_s=1.0):
+    quiet_samples = int(quiet_s*fs)
+    ch_offset = ch - np.median(ch[0:quiet_samples])
+    rms = noise_floor(ch_offset, fs)
+    thr = max(10*rms, 0.1 * np.max(np.abs(ch_offset)))
+
+    abv_thr = np.nonzero(np.abs(ch_offset) > thr)[0]
+    if len(abv_thr)==0: return []
+    if abv_thr[0] < quiet_samples: 
+        raise ValueError("Sound larger than threshold during silence")
+
+    skip_samples = int(skip_s * fs)
+    kept = [abv_thr[0]]
+    for i in range(1, len(abv_thr)):
+        if (abv_thr[i] >= (kept[-1] + skip_samples)):
+            kept.append(abv_thr[i])
+
+    return kept
+
 
 
 
