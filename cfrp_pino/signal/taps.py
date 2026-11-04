@@ -58,7 +58,7 @@ def noise_floor(x, fs, quiet_s=1.5):
 def find_taps(ch, fs, quiet_s=1.5, skip_s=1.0):
     quiet_samples = int(quiet_s*fs)
     ch_offset = ch - np.median(ch[0:quiet_samples])
-    rms = noise_floor(ch_offset, fs)
+    rms = noise_floor(ch_offset, fs, quiet_s)
     thr = max(10*rms, 0.1 * np.max(np.abs(ch_offset)))
 
     abv_thr = np.nonzero(np.abs(ch_offset) > thr)[0]
