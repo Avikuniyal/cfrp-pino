@@ -191,3 +191,29 @@ def test_sample_panel_known_seed():
     assert p["params"]["defects"][0]["family"] == "delam"
     assert int(p["defect_mask"].sum()) == 82
     assert int(p["sensor_mask"].sum()) == 14
+
+@pytest.mark.slow
+def test_coverage_statistics():
+    counts = [0, 0, 0, 0]
+    families = []
+    diameters = []
+    for seed in range(1000):
+        panel = sample_panel(seed)
+        defects = panel["params"]["defects"]
+        counts[len(defects)] +=1
+        for d in defects:
+            families.append(d["family"])
+            a1, a2 = d["semi_axes"]
+            D_mm = np.sqrt(a1*a2) * 2 * 1000
+            diameters.append(D_mm)
+    n_panels = sum(counts)
+    n_defects = len(families)
+    count_frac = [c / n_panels for c in counts]
+    fbh_frac = families.count("fbh") / n_defects
+    hist, edges = np.histogram(diameters, bins=8, range=(8, 60))
+    for frac, target in zip(count_frac, [0.15, 0.35, 0.30, 0.20]):
+        assert frac == pytest.approx(target, abs=0.04)
+    assert fbh_frac == pytest.approx(0.5, abs=0.04)
+    expected_per_bin = n_defects / 8
+    for count in hist:
+        assert count == pytest.approx(expected_per_bin, abs=40)
