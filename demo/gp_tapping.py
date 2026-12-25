@@ -6,13 +6,14 @@ from sklearn.gaussian_process import GaussianProcessRegressor
 from sklearn.gaussian_process.kernels import Matern
 
 from cfrp_pino.defects.generator import sample_panel
-
+from cfrp_pino.eval.metrics import dice
 
 N = 64              # pixels per side
 W = 0.3048          # panel width (m)
 NOISE = 0.1         # std of the tap noise
 LENGTH = 0.02       # how far apart two points can be and still be related (m)
 GAP = 0.01
+SOFT = np.log(0.7)
 
 def make_points():
     """Return [4096, 2]: the x and y of every pixel."""
@@ -64,11 +65,11 @@ def smart_taps(points, readings, n_taps):
         taps.append(int(np.argmax(score)))
     return taps
 
-
-def dice_score(guess, damaged):
-    """Overlap between predicted and true damage. (step 4)"""
-    pass
-
+def score_taps(points, readings, damaged, taps):
+    """Dice between the true damage and the map built from these taps."""
+    guess, unsure = fit_map(points, taps, readings)
+    predicted = guess < SOFT
+    return dice(damaged, predicted)
 
 if __name__ == "__main__":
     points = make_points()
@@ -83,3 +84,5 @@ if __name__ == "__main__":
     smart = smart_taps(points, readings, 64)
     print(len(smart), len(set(smart)))
     print("on the defect:", damaged[smart].sum(), "vs grid:", damaged[grid_taps(8)].sum())
+    print("smart:", score_taps(points, readings, damaged, smart))
+    print("grid: ", score_taps(points, readings, damaged, grid_taps(8)))
