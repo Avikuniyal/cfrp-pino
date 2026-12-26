@@ -2,6 +2,7 @@
 """made for mit think"""
 
 import numpy as np
+import matplotlib.pyplot as plt
 from sklearn.gaussian_process import GaussianProcessRegressor
 from sklearn.gaussian_process.kernels import Matern
 
@@ -14,6 +15,7 @@ NOISE = 0.1         # std of the tap noise
 LENGTH = 0.02       # how far apart two points can be and still be related (m)
 GAP = 0.01
 SOFT = np.log(0.7)
+BUDGETS = [16, 25, 36, 49, 64]
 
 def make_points():
     """Return [4096, 2]: the x and y of every pixel."""
@@ -41,7 +43,6 @@ def fit_map(points, taps, readings):
     gp.fit(points[taps], readings[taps])
     guess, unsure = gp.predict(points, return_std=True)
     return guess, unsure
-
 
 def grid_taps(k):
     """Return pixel numbers for an even k x k grid. (step 3)"""
@@ -71,6 +72,23 @@ def score_taps(points, readings, damaged, taps):
     predicted = guess < SOFT
     return dice(damaged, predicted)
 
+def compare(points, n_panels):
+    """return {method: [average Dice at each budget]}"""
+    scores = {"smart": [], "grid": [], "random": []}
+    for seed in range(n_panels):
+        readings, damaged = make_panel(seed)
+        if damaged.sum() == 0:
+            continue
+        smart = smart_taps(points, readings, 64)
+        rand = np.random.default_rng(seed).choice(4096, size=64, replace=False)
+        scores["smart"].append([score_taps(points, readings, damaged, smart[:b]) for b in BUDGETS])
+        scores["random"].append([score_taps(points, readings, damaged, rand[:b]) for b in BUDGETS])
+        scores["grid"].append([score_taps(points, readings, damaged, grid_taps(int(b ** 0.5))) for b in BUDGETS])
+    s = np.array(scores["smart"])[:, -1]          
+    g = np.array(scores["grid"])[:, -1]
+    print("panels:", len(s), "smart wins:", (s > g).sum(), "grid wins:", (g > s).sum())
+    return {name: np.mean(rows, axis=0) for name, rows in scores.items()}
+
 if __name__ == "__main__":
     points = make_points()
     readings, damaged = make_panel(1)
@@ -86,3 +104,15 @@ if __name__ == "__main__":
     print("on the defect:", damaged[smart].sum(), "vs grid:", damaged[grid_taps(8)].sum())
     print("smart:", score_taps(points, readings, damaged, smart))
     print("grid: ", score_taps(points, readings, damaged, grid_taps(8)))
+    results = compare(points, 60)
+    for name, averages in results.items():
+        print(name, averages.round(2))
+    plt.figure(figsize=(6, 4))                    
+    plt.plot(BUDGETS, results["smart"], marker="o", label="Chosen taps")
+    plt.plot(BUDGETS, results["grid"], marker="s", label="Even grid")
+    plt.plot(BUDGETS, results["random"], marker="^", label="Random taps")
+    plt.xlabel("Number of taps")
+    plt.ylabel("Overlap with true damage (Dice)")
+    plt.legend()
+    plt.tight_layout()
+    plt.savefig("docs/tap_demo.png", dpi=150)
