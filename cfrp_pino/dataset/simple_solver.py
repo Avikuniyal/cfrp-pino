@@ -2,6 +2,8 @@ import numpy as np
 import scipy.sparse as sp
 import scipy.sparse.linalg as sla
 
+from cfrp_pino.dataset.make_shards import CALIBRATION as cfg
+
 N = 64
 W = 0.3048
 D0 = 18.5
@@ -15,6 +17,7 @@ def laplacian(n, dx):
 
 def solve_reciprocal(s, eta, r, freqs, cfg=None):
     """Return g, complex64 [n_freq, N, N]: the response at every pixel"""
+    
     n, dx = N-2, W / (N-1)
     L = laplacian(n, dx)
     D = D0 * s * (1 + 1j * eta)

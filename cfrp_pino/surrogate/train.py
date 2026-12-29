@@ -11,6 +11,7 @@ from cfrp_pino.surrogate.normalize import example_sizes, fit_envelope
 from pathlib import Path
 
 import argparse
+from neuralop.models import FNO
 
 def relative_error(pred, y):
     """Return the size of the mistake divided by the size of the answer."""
@@ -41,8 +42,17 @@ def evaluate(model, loader):
             total += relative_error(model(x), y).item()
     return total / len(loader)
 
-def make_model():
+def make_model(kind):
     """Small starter network: 5 maps in, 2 maps out."""
+    if kind == "fno":
+        return FNO(
+            n_modes=(16,16),
+            in_channels=5,
+            out_channels=2,
+            hidden_channels=24,
+            n_layers=4,
+            positional_embedding="grid",
+        )
     return nn.Sequential(
         nn.Conv2d(5, 32, 5, padding=2),     
         nn.GELU(),
@@ -69,6 +79,7 @@ if __name__ == "__main__":
     parser.add_argument("--epochs", type=int, default=5)
     parser.add_argument("--lr", type=float, default=1e-3)
     parser.add_argument("--name", type=str, default="starter")
+    parser.add_argument("--model", type=str, default="starter")
     args = parser.parse_args()
     torch.manual_seed(0)
     root, version = "data/shards", "0-simple"
@@ -81,7 +92,8 @@ if __name__ == "__main__":
     train_loader = DataLoader(train_data, batch_size=32, shuffle=True)
     val_loader = DataLoader(val_data, batch_size=32)
 
-    model = make_model()
+    model = make_model(args.model)
+    print("weights:", sum(w.numel() for w in model.parameters()))
     opt = torch.optim.AdamW(model.parameters(), args.lr, weight_decay=1e-4)            
     schedule = torch.optim.lr_scheduler.CosineAnnealingLR(opt, args.epochs, eta_min=1e-5)
     
