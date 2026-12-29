@@ -10,6 +10,8 @@ from cfrp_pino.surrogate.normalize import example_sizes, fit_envelope
 
 from pathlib import Path
 
+import argparse
+
 def relative_error(pred, y):
     """Return the size of the mistake divided by the size of the answer."""
     diff = torch.linalg.vector_norm(y-pred, dim=(1, 2, 3))   
@@ -25,6 +27,7 @@ def train_one_epoch(model, loader, opt):
         pred = model(x)
         loss = relative_error(pred, y)
         loss.backward()
+        torch.nn.utils.clip_grad_norm_(model.parameters(), 1.0)
         opt.step()
         total+=loss.item()
     return total / len(loader)
@@ -62,6 +65,11 @@ def save_checkpoint(path, model, envelope, epoch, val_loss):
     }, path)
 
 if __name__ == "__main__":
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--epochs", type=int, default=5)
+    parser.add_argument("--lr", type=float, default=1e-3)
+    parser.add_argument("--name", type=str, default="starter")
+    args = parser.parse_args()
     torch.manual_seed(0)
     root, version = "data/shards", "0-simple"
 
@@ -74,15 +82,17 @@ if __name__ == "__main__":
     val_loader = DataLoader(val_data, batch_size=32)
 
     model = make_model()
-    opt = torch.optim.AdamW(model.parameters(), lr=1e-3, weight_decay=1e-4)            
-
+    opt = torch.optim.AdamW(model.parameters(), args.lr, weight_decay=1e-4)            
+    schedule = torch.optim.lr_scheduler.CosineAnnealingLR(opt, args.epochs, eta_min=1e-5)
+    
     print("before training:", round(evaluate(model, val_loader), 3))
     best = float("inf")
-    for epoch in range(5):
-        train_loss = train_one_epoch(model, train_loader, opt)            
+    for epoch in range(args.epochs):
+        train_loss = train_one_epoch(model, train_loader, opt)
+        schedule.step()            
         val_loss = evaluate(model, val_loader)                     
         print(epoch, round(train_loss, 3), round(val_loss, 3))
         if val_loss < best:
             best = val_loss
-            save_checkpoint("data/checkpoints/starter.pt", model, envelope, epoch, val_loss)
+            save_checkpoint(f"data/checkpoints/{args.name}.pt", model, envelope, epoch, val_loss)
             print("saved")
