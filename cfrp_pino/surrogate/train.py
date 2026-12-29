@@ -8,6 +8,7 @@ from cfrp_pino.dataset.shards import shard_paths, read_shard
 from cfrp_pino.surrogate.data import PlateDataset
 from cfrp_pino.surrogate.normalize import example_sizes, fit_envelope
 
+from pathlib import Path
 
 def relative_error(pred, y):
     """Return the size of the mistake divided by the size of the answer."""
@@ -47,6 +48,19 @@ def make_model():
         nn.Conv2d(32, 2, 5, padding=2),     
     )
 
+def save_checkpoint(path, model, envelope, epoch, val_loss):
+    """Save everything needed to use this model later."""
+    path = Path(path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    centers, sigma = envelope
+    torch.save({
+        "model": model.state_dict(),
+        "centers": centers.tolist(),
+        "sigma": sigma.tolist(),
+        "epoch": epoch,
+        "val_loss": val_loss
+    }, path)
+
 if __name__ == "__main__":
     torch.manual_seed(0)
     root, version = "data/shards", "0-simple"
@@ -63,7 +77,12 @@ if __name__ == "__main__":
     opt = torch.optim.AdamW(model.parameters(), lr=1e-3, weight_decay=1e-4)            
 
     print("before training:", round(evaluate(model, val_loader), 3))
+    best = float("inf")
     for epoch in range(5):
         train_loss = train_one_epoch(model, train_loader, opt)            
         val_loss = evaluate(model, val_loader)                     
         print(epoch, round(train_loss, 3), round(val_loss, 3))
+        if val_loss < best:
+            best = val_loss
+            save_checkpoint("data/checkpoints/starter.pt", model, envelope, epoch, val_loss)
+            print("saved")
