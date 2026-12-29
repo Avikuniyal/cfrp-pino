@@ -5,12 +5,14 @@ import torch
 from torch.utils.data import Dataset, DataLoader
 
 from cfrp_pino.dataset.shards import N, N_FREQ, PANELS_PER_SHARD, shard_paths, read_shard
+from cfrp_pino.surrogate.normalize import envelope_at 
 
 ETA0 = 0.02
 
 
 class PlateDataset(Dataset):
-    def __init__(self, root, version, shard_ids):
+    def __init__(self, root, version, shard_ids, envelope=None):
+        self.envelope = envelope
         self.shards = []
         for k in shard_ids:
             npz_path, json_path = shard_paths(root, version, k)
@@ -34,8 +36,10 @@ class PlateDataset(Dataset):
             a["sensor_mask"][p],
         ])
         g = a["g"][p, fi]
+        if self.envelope is not None:
+            g = g / envelope_at(f, *self.envelope)
         y = np.stack([g.real, g.imag])
-        return torch.from_numpy(x.astype(np.float32)), torch.from_numpy(y)
+        return torch.from_numpy(x.astype(np.float32)), torch.from_numpy(y.astype(np.float32))
 
 
 if __name__ == "__main__":
