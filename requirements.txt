@@ -1,3 +1,7 @@
 numpy
 scipy
 pytest
+matplotlib
+scikit-learn
+torch
+neuraloperator
