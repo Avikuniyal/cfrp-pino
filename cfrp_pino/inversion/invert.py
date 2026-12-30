@@ -6,6 +6,12 @@ import torch
 from cfrp_pino.surrogate.data import PlateDataset
 from cfrp_pino.surrogate.validate import load_model
 
+import json
+import numpy as np
+
+from cfrp_pino.eval.metrics import dice
+from cfrp_pino.inversion.damage import damage_mask, describe
+
 ETA0 = 0.02
 
 
@@ -137,3 +143,7 @@ if __name__ == "__main__":
           "outside:", round(found[~damaged].mean().item(), 3))
     print("disagreement inside:", round(unsure[damaged].mean().item(), 3),
           "outside:", round(unsure[~damaged].mean().item(), 3))
+    s_map = found.numpy()
+    mask = damage_mask(s_map, np.ones((64, 64)))                        
+    print(json.dumps(describe(mask, s_map, 0.3048 / 63), indent=2))   
+    print("Dice:", round(dice(damaged.numpy().astype(int), mask), 3))  
