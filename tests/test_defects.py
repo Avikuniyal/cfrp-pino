@@ -2,6 +2,8 @@
 
 import numpy as np
 import pytest
+import matplotlib.pyplot as plt
+from pathlib import Path
 
 from cfrp_pino.defects.generator import (fbh_multipliers, delam_multipliers, ellipse_mask,
                                          semi_axes_from, draw_family, sample_defects,
@@ -194,26 +196,51 @@ def test_sample_panel_known_seed():
 
 @pytest.mark.slow
 def test_coverage_statistics():
+    """1,000 panels: defect-count probabilities, family balance, and diameter
+    histogram match the generator's targets. Saves docs/coverage.png.
+
+    Tolerances are absolute: noise at 1,000 panels is ~±0.011 on the 0.15 bin,
+    so a 10% relative check would fail by chance. abs=0.04 and abs=40 are ~3x the noise.
+    """
     counts = [0, 0, 0, 0]
     families = []
     diameters = []
     for seed in range(1000):
         panel = sample_panel(seed)
         defects = panel["params"]["defects"]
-        counts[len(defects)] +=1
+        counts[len(defects)] += 1
         for d in defects:
             families.append(d["family"])
             a1, a2 = d["semi_axes"]
-            D_mm = np.sqrt(a1*a2) * 2 * 1000
-            diameters.append(D_mm)
+            diameters.append(2 * np.sqrt(a1 * a2) * 1000)
+
     n_panels = sum(counts)
     n_defects = len(families)
     count_frac = [c / n_panels for c in counts]
+    targets = [0.15, 0.35, 0.30, 0.20]
     fbh_frac = families.count("fbh") / n_defects
     hist, edges = np.histogram(diameters, bins=8, range=(8, 60))
-    for frac, target in zip(count_frac, [0.15, 0.35, 0.30, 0.20]):
+    expected_per_bin = n_defects / 8
+
+    Path("docs").mkdir(exist_ok=True)
+    fig, axes = plt.subplots(1, 3, figsize=(12, 3.5))
+    axes[0].bar([0, 1, 2, 3], count_frac)
+    axes[0].plot([0, 1, 2, 3], targets, "k_", markersize=20)
+    axes[0].set_xlabel("defects per panel")
+    axes[0].set_ylabel("fraction of panels")
+    axes[1].bar(["fbh", "delam"], [families.count("fbh"), families.count("delam")])
+    axes[1].set_ylabel("number of defects")
+    axes[2].hist(diameters, bins=8, range=(8, 60))
+    axes[2].axhline(expected_per_bin, color="k", linestyle="--")
+    axes[2].set_xlabel("equivalent diameter (mm)")
+    axes[2].set_ylabel("number of defects")
+    fig.suptitle(f"Generator coverage over {n_panels} panels")
+    fig.tight_layout()
+    fig.savefig("docs/coverage.png", dpi=150)
+    plt.close(fig)
+
+    for frac, target in zip(count_frac, targets):
         assert frac == pytest.approx(target, abs=0.04)
     assert fbh_frac == pytest.approx(0.5, abs=0.04)
-    expected_per_bin = n_defects / 8
     for count in hist:
         assert count == pytest.approx(expected_per_bin, abs=40)
